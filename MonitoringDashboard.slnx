@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MonitoringDashboard.Api/MonitoringDashboard.Api.csproj" />
+    <Project Path="src/MonitoringDashboard.Application/MonitoringDashboard.Application.csproj" />
+    <Project Path="src/MonitoringDashboard.Domain/MonitoringDashboard.Domain.csproj" />
+    <Project Path="src/MonitoringDashboard.Infrastructure/MonitoringDashboard.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MonitoringDashboard.Tests/MonitoringDashboard.Tests.csproj" />
+  </Folder>
+</Solution>
