@@ -11,32 +11,46 @@ namespace MonitoringDashboard.Infrastructure.Collectors;
 
 public class DatabaseSourceCollector : ISourceCollector
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     public bool CanHandle(DataSource source)
     {
         return source.Type == DataSourceType.Database;
     }
 
-    public async Task<CollectorResult> CollectAsync(DataSource source, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<CollectorResult>> CollectAsync(DataSource source, CancellationToken cancellationToken)
     {
         DatabaseSourceConfig? config;
         try
         {
-            config = JsonSerializer.Deserialize<DatabaseSourceConfig>(source.ConfigJson);
+            config = JsonSerializer.Deserialize<DatabaseSourceConfig>(source.ConfigJson, JsonOptions);
         }
         catch (JsonException ex)
         {
-            return CollectorResult.Failure(0, 0, $"Invalid config: {ex.Message}", shouldRetry: false);
+            return new List<CollectorResult>
+            {
+                CollectorResult.Failure(0, 0, $"Invalid config: {ex.Message}", shouldRetry: false)
+            };
         }
 
         if (config is null || string.IsNullOrWhiteSpace(config.ConnectionString))
         {
-            return CollectorResult.Failure(0, 0, "Missing connection string.", shouldRetry: false);
+            return new List<CollectorResult>
+            {
+                CollectorResult.Failure(0, 0, "Missing connection string.", shouldRetry: false)
+            };
         }
 
         var provider = config.Provider?.Trim();
         if (string.IsNullOrWhiteSpace(provider))
         {
-            return CollectorResult.Failure(0, 0, "Missing database provider.", shouldRetry: false);
+            return new List<CollectorResult>
+            {
+                CollectorResult.Failure(0, 0, "Missing database provider.", shouldRetry: false)
+            };
         }
 
         var stopwatch = Stopwatch.StartNew();
@@ -53,12 +67,18 @@ public class DatabaseSourceCollector : ISourceCollector
             await command.ExecuteScalarAsync(cancellationToken);
 
             stopwatch.Stop();
-            return CollectorResult.Success(200, stopwatch.ElapsedMilliseconds);
+            return new List<CollectorResult>
+            {
+                CollectorResult.Success(200, stopwatch.ElapsedMilliseconds)
+            };
         }
         catch (Exception ex)
         {
             stopwatch.Stop();
-            return CollectorResult.Failure(500, stopwatch.ElapsedMilliseconds, ex.Message, shouldRetry: true);
+            return new List<CollectorResult>
+            {
+                CollectorResult.Failure(500, stopwatch.ElapsedMilliseconds, ex.Message, shouldRetry: true)
+            };
         }
     }
 

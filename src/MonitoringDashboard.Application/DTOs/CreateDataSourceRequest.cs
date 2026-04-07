@@ -9,7 +9,7 @@ public class CreateDataSourceRequest
     public string Name { get; set; } = string.Empty;
 
     [Required]
-    [RegularExpression("(?i)^(Website|Database)$")]
+    [RegularExpression("(?i)^(Website|Database|Telemetry)$")]
     public string Type { get; set; } = "Website";
 
     [Range(5, 86400)]
@@ -19,4 +19,5 @@ public class CreateDataSourceRequest
 
     public WebsiteSourceConfig? WebsiteConfig { get; set; }
     public DatabaseSourceConfig? DatabaseConfig { get; set; }
+    public TelemetrySourceConfig? TelemetryConfig { get; set; }
 }

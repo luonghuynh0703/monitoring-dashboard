@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddScoped<IDataSourceService, DataSourceService>();
         services.AddScoped<IDataPointService, DataPointService>();
         services.AddScoped<IMonitoredApiService, MonitoredApiService>();
+        services.AddScoped<ITelemetryIngestService, TelemetryIngestService>();
         return services;
     }
 }

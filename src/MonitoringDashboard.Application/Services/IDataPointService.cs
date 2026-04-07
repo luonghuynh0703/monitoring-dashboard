@@ -19,4 +19,9 @@ public interface IDataPointService
         DateTime fromUtc,
         DateTime toUtc,
         CancellationToken cancellationToken);
+    Task<IReadOnlyList<EndpointStatsDto>> GetStatsByEndpointAsync(
+        Guid dataSourceId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken);
 }

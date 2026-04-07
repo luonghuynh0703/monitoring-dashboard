@@ -9,4 +9,5 @@ public interface IAlertRuleRepository
     Task<AlertRule?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
     Task AddAsync(AlertRule rule, CancellationToken cancellationToken);
     Task UpdateAsync(AlertRule rule, CancellationToken cancellationToken);
+    Task DeleteAsync(AlertRule rule, CancellationToken cancellationToken);
 }

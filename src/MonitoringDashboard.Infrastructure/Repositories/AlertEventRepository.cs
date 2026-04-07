@@ -35,4 +35,15 @@ public class AlertEventRepository : IAlertEventRepository
             .OrderByDescending(x => x.TriggeredAtUtc)
             .FirstOrDefaultAsync(x => x.AlertRuleId == alertRuleId, cancellationToken);
     }
+
+    public Task<AlertEvent?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return _dbContext.AlertEvents.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+    }
+
+    public Task UpdateAsync(AlertEvent alertEvent, CancellationToken cancellationToken)
+    {
+        _dbContext.AlertEvents.Update(alertEvent);
+        return _dbContext.SaveChangesAsync(cancellationToken);
+    }
 }

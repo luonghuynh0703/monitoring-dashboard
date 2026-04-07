@@ -9,6 +9,10 @@ namespace MonitoringDashboard.Infrastructure.Collectors;
 public class WebsiteSourceCollector : ISourceCollector
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
     private readonly IHttpClientFactory _httpClientFactory;
 
     public WebsiteSourceCollector(IHttpClientFactory httpClientFactory)
@@ -21,70 +25,103 @@ public class WebsiteSourceCollector : ISourceCollector
         return source.Type == DataSourceType.Website;
     }
 
-    public async Task<CollectorResult> CollectAsync(DataSource source, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<CollectorResult>> CollectAsync(DataSource source, CancellationToken cancellationToken)
     {
         WebsiteSourceConfig? config;
         try
         {
-            config = JsonSerializer.Deserialize<WebsiteSourceConfig>(source.ConfigJson);
+            config = JsonSerializer.Deserialize<WebsiteSourceConfig>(source.ConfigJson, JsonOptions);
         }
         catch (JsonException ex)
         {
-            return CollectorResult.Failure(0, 0, $"Invalid config: {ex.Message}", shouldRetry: false);
+            return new List<CollectorResult>
+            {
+                CollectorResult.Failure(0, 0, $"Invalid config: {ex.Message}", shouldRetry: false)
+            };
         }
 
         if (config is null || string.IsNullOrWhiteSpace(config.Url))
         {
-            return CollectorResult.Failure(0, 0, "Missing URL in config.", shouldRetry: false);
+            return new List<CollectorResult>
+            {
+                CollectorResult.Failure(0, 0, "Missing URL in config.", shouldRetry: false)
+            };
         }
 
-        var method = string.IsNullOrWhiteSpace(config.Method) ? "GET" : config.Method.Trim().ToUpperInvariant();
-        var stopwatch = Stopwatch.StartNew();
+        var methods = NormalizeMethods(config);
+        var results = new List<CollectorResult>();
 
-        try
+        foreach (var method in methods)
         {
-            using var request = new HttpRequestMessage(new HttpMethod(method), config.Url);
-            if (config.Headers is not null)
+            var stopwatch = Stopwatch.StartNew();
+            try
             {
-                foreach (var header in config.Headers)
+                using var request = new HttpRequestMessage(new HttpMethod(method), config.Url);
+                if (config.Headers is not null)
                 {
-                    request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                    foreach (var header in config.Headers)
+                    {
+                        request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                    }
                 }
+
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(DefaultTimeout);
+
+                var client = _httpClientFactory.CreateClient();
+                using var response = await client.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    timeoutCts.Token);
+
+                stopwatch.Stop();
+
+                var statusCode = (int)response.StatusCode;
+                if (response.IsSuccessStatusCode)
+                {
+                    results.Add(CollectorResult.Success(statusCode, stopwatch.ElapsedMilliseconds, method, config.Url));
+                    continue;
+                }
+
+                var shouldRetry = statusCode >= 500;
+                results.Add(CollectorResult.Failure(
+                    statusCode,
+                    stopwatch.ElapsedMilliseconds,
+                    $"Non-success status code: {statusCode}",
+                    shouldRetry,
+                    method,
+                    config.Url));
             }
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(DefaultTimeout);
-
-            var client = _httpClientFactory.CreateClient();
-            using var response = await client.SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                timeoutCts.Token);
-
-            stopwatch.Stop();
-
-            var statusCode = (int)response.StatusCode;
-            if (response.IsSuccessStatusCode)
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return CollectorResult.Success(statusCode, stopwatch.ElapsedMilliseconds);
+                stopwatch.Stop();
+                results.Add(CollectorResult.Failure(0, stopwatch.ElapsedMilliseconds, "Request timed out.", shouldRetry: true, method, config.Url));
             }
+            catch (Exception ex)
+            {
+                stopwatch.Stop();
+                results.Add(CollectorResult.Failure(0, stopwatch.ElapsedMilliseconds, ex.Message, shouldRetry: true, method, config.Url));
+            }
+        }
 
-            var shouldRetry = statusCode >= 500;
-            return CollectorResult.Failure(
-                statusCode,
-                stopwatch.ElapsedMilliseconds,
-                $"Non-success status code: {statusCode}",
-                shouldRetry);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        return results;
+    }
+
+    private static List<string> NormalizeMethods(WebsiteSourceConfig config)
+    {
+        var methods = config.Methods?
+            .Where(method => !string.IsNullOrWhiteSpace(method))
+            .Select(method => method.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList()
+            ?? new List<string>();
+
+        if (methods.Count == 0)
         {
-            stopwatch.Stop();
-            return CollectorResult.Failure(0, stopwatch.ElapsedMilliseconds, "Request timed out.", shouldRetry: true);
+            var fallback = string.IsNullOrWhiteSpace(config.Method) ? "GET" : config.Method.Trim().ToUpperInvariant();
+            methods.Add(fallback);
         }
-        catch (Exception ex)
-        {
-            stopwatch.Stop();
-            return CollectorResult.Failure(0, stopwatch.ElapsedMilliseconds, ex.Message, shouldRetry: true);
-        }
+
+        return methods;
     }
 }

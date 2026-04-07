@@ -51,4 +51,33 @@ public class AlertRulesController : ControllerBase
 
         return Ok(AlertRuleDto.FromEntity(rule));
     }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<AlertRuleDto>> Update(
+        Guid id,
+        [FromBody] UpdateAlertRuleRequest request,
+        CancellationToken cancellationToken)
+    {
+        var rule = await _ruleService.UpdateAsync(id, request, cancellationToken);
+        if (rule is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(AlertRuleDto.FromEntity(rule));
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        var deleted = await _ruleService.DeleteAsync(id, cancellationToken);
+        if (!deleted)
+        {
+            return NotFound();
+        }
+
+        return NoContent();
+    }
 }

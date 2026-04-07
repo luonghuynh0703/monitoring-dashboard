@@ -37,28 +37,40 @@ public class DataPointService : IDataPointService
         CancellationToken cancellationToken)
     {
         var points = await _repository.GetBySourceRangeAsync(dataSourceId, fromUtc, toUtc, cancellationToken);
+        return BuildStats(points);
+    }
+
+    public async Task<IReadOnlyList<EndpointStatsDto>> GetStatsByEndpointAsync(
+        Guid dataSourceId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken)
+    {
+        var points = await _repository.GetBySourceRangeAsync(dataSourceId, fromUtc, toUtc, cancellationToken);
         if (points.Count == 0)
         {
-            return new DataPointStatsDto();
+            return Array.Empty<EndpointStatsDto>();
         }
 
-        var successCount = points.Count(p => p.IsSuccess);
-        var failureCount = points.Count - successCount;
-        var errorRate = points.Count == 0 ? 0 : (double)failureCount / points.Count * 100d;
-
-        var latencies = points.Select(p => p.ResponseTimeMs).OrderBy(x => x).ToArray();
-        var avgLatency = latencies.Average();
-
-        return new DataPointStatsDto
-        {
-            TotalCount = points.Count,
-            SuccessCount = successCount,
-            FailureCount = failureCount,
-            ErrorRatePercent = Math.Round(errorRate, 2),
-            AverageLatencyMs = Math.Round(avgLatency, 2),
-            P95LatencyMs = Percentile(latencies, 0.95),
-            P99LatencyMs = Percentile(latencies, 0.99)
-        };
+        return points
+            .GroupBy(point => string.IsNullOrWhiteSpace(point.Endpoint) ? "Unknown" : point.Endpoint.Trim())
+            .Select(group =>
+            {
+                var stats = BuildStats(group.ToList());
+                return new EndpointStatsDto
+                {
+                    Endpoint = group.Key,
+                    TotalCount = stats.TotalCount,
+                    SuccessCount = stats.SuccessCount,
+                    FailureCount = stats.FailureCount,
+                    ErrorRatePercent = stats.ErrorRatePercent,
+                    AverageLatencyMs = stats.AverageLatencyMs,
+                    P95LatencyMs = stats.P95LatencyMs,
+                    P99LatencyMs = stats.P99LatencyMs
+                };
+            })
+            .OrderByDescending(stat => stat.TotalCount)
+            .ToList();
     }
 
     private static long Percentile(long[] sortedValues, double percentile)
@@ -71,5 +83,31 @@ public class DataPointService : IDataPointService
         var rank = (int)Math.Ceiling(percentile * sortedValues.Length);
         var index = Math.Clamp(rank - 1, 0, sortedValues.Length - 1);
         return sortedValues[index];
+    }
+
+    private static DataPointStatsDto BuildStats(IReadOnlyList<DataPoint> points)
+    {
+        if (points.Count == 0)
+        {
+            return new DataPointStatsDto();
+        }
+
+        var successCount = points.Count(p => p.IsSuccess);
+        var failureCount = points.Count - successCount;
+        var errorRate = points.Count == 0 ? 0 : (double)failureCount / points.Count * 100d;
+
+        var latencies = points.Select(p => p.ResponseTimeMs).OrderBy(x => x).ToArray();
+        var avgLatency = latencies.Length == 0 ? 0 : latencies.Average();
+
+        return new DataPointStatsDto
+        {
+            TotalCount = points.Count,
+            SuccessCount = successCount,
+            FailureCount = failureCount,
+            ErrorRatePercent = Math.Round(errorRate, 2),
+            AverageLatencyMs = Math.Round(avgLatency, 2),
+            P95LatencyMs = Percentile(latencies, 0.95),
+            P99LatencyMs = Percentile(latencies, 0.99)
+        };
     }
 }

@@ -50,6 +50,7 @@ public class DataSourceMonitoringBackgroundService : BackgroundService
         var alertEvaluation = scope.ServiceProvider.GetRequiredService<IAlertEvaluationService>();
 
         var sources = await sourceRepository.GetActiveAsync(stoppingToken);
+        sources = sources.Where(source => source.Type != DataSourceType.Telemetry).ToList();
         var now = DateTime.UtcNow;
         var activeIds = sources.Select(source => source.Id).ToHashSet();
 
@@ -118,22 +119,45 @@ public class DataSourceMonitoringBackgroundService : BackgroundService
             return;
         }
 
-        var result = await CollectWithRetriesAsync(collector, source, stoppingToken);
-        var dataPoint = new DataPoint
+        var results = await CollectWithRetriesAsync(collector, source, stoppingToken);
+        if (results.Count == 0)
+        {
+            return;
+        }
+
+        var collectedAtUtc = DateTime.UtcNow;
+        var dataPoints = results.Select(result => new DataPoint
         {
             Id = Guid.NewGuid(),
             DataSourceId = source.Id,
+            Method = result.Method,
+            Endpoint = result.Endpoint,
             IsSuccess = result.IsSuccess,
             StatusCode = result.StatusCode,
             ResponseTimeMs = result.ResponseTimeMs,
             ErrorMessage = result.ErrorMessage,
-            CollectedAtUtc = DateTime.UtcNow
-        };
+            CollectedAtUtc = collectedAtUtc
+        }).ToList();
 
-        await pointRepository.AddAsync(dataPoint, stoppingToken);
+        foreach (var dataPoint in dataPoints)
+        {
+            await pointRepository.AddAsync(dataPoint, stoppingToken);
+            await _hubContext.Clients.All.SendAsync(
+                "monitoring:datapoint-created",
+                new
+                {
+                    SourceId = source.Id,
+                    SourceName = source.Name,
+                    SourceType = source.Type.ToString(),
+                    DataPoint = DataPointDto.FromEntity(dataPoint)
+                },
+                stoppingToken);
+        }
+
         await alertEvaluation.EvaluateAsync(source, stoppingToken);
 
-        if (result.IsSuccess)
+        var allSuccess = results.All(result => result.IsSuccess);
+        if (allSuccess)
         {
             _failureCounts.AddOrUpdate(source.Id, 0, (_, __) => 0);
         }
@@ -149,41 +173,37 @@ public class DataSourceMonitoringBackgroundService : BackgroundService
             }
         }
 
-        await _hubContext.Clients.All.SendAsync(
-            "monitoring:datapoint-created",
-            new
-            {
-                SourceId = source.Id,
-                SourceName = source.Name,
-                SourceType = source.Type.ToString(),
-                DataPoint = DataPointDto.FromEntity(dataPoint)
-            },
-            stoppingToken);
     }
 
-    private async Task<CollectorResult> CollectWithRetriesAsync(
+    private async Task<IReadOnlyList<CollectorResult>> CollectWithRetriesAsync(
         ISourceCollector collector,
         DataSource source,
         CancellationToken stoppingToken)
     {
-        CollectorResult? lastResult = null;
+        IReadOnlyList<CollectorResult>? lastResults = null;
 
         for (var attempt = 1; attempt <= MaxRetries; attempt++)
         {
-            lastResult = await collector.CollectAsync(source, stoppingToken);
-            if (lastResult.IsSuccess)
+            lastResults = await collector.CollectAsync(source, stoppingToken);
+            if (lastResults.Count > 0 && lastResults.All(result => result.IsSuccess))
             {
-                return lastResult;
+                return lastResults;
             }
 
-            if (!lastResult.ShouldRetry || attempt == MaxRetries)
+            if (lastResults.Count == 0 ||
+                lastResults.All(result => !result.ShouldRetry) ||
+                attempt == MaxRetries)
             {
-                return lastResult;
+                return lastResults;
             }
 
             await Task.Delay(RetryDelay, stoppingToken);
         }
 
-        return lastResult ?? CollectorResult.Failure(0, 0, "Unknown error", shouldRetry: false);
+        return lastResults ??
+               new List<CollectorResult>
+               {
+                   CollectorResult.Failure(0, 0, "Unknown error", shouldRetry: false)
+               };
     }
 }

@@ -53,4 +53,35 @@ public class AlertRuleService : IAlertRuleService
 
         return rule;
     }
+
+    public async Task<AlertRule?> UpdateAsync(Guid id, UpdateAlertRuleRequest request, CancellationToken cancellationToken)
+    {
+        var rule = await _repository.GetByIdAsync(id, cancellationToken);
+        if (rule is null)
+        {
+            return null;
+        }
+
+        rule.Name = request.Name.Trim();
+        rule.FailureRateThresholdPercent = request.FailureRateThresholdPercent;
+        rule.LatencyThresholdMs = request.LatencyThresholdMs;
+        rule.EvaluationWindowMinutes = request.EvaluationWindowMinutes;
+        rule.IsActive = request.IsActive;
+        rule.WebhookUrl = string.IsNullOrWhiteSpace(request.WebhookUrl) ? null : request.WebhookUrl.Trim();
+
+        await _repository.UpdateAsync(rule, cancellationToken);
+        return rule;
+    }
+
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var rule = await _repository.GetByIdAsync(id, cancellationToken);
+        if (rule is null)
+        {
+            return false;
+        }
+
+        await _repository.DeleteAsync(rule, cancellationToken);
+        return true;
+    }
 }

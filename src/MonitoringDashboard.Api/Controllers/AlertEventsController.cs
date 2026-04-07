@@ -27,4 +27,20 @@ public class AlertEventsController : ControllerBase
         var dtos = events.Select(AlertEventDto.FromEntity).ToList();
         return Ok(dtos);
     }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPatch("{id:guid}/ack")]
+    public async Task<ActionResult<AlertEventDto>> Acknowledge(
+        Guid id,
+        [FromBody] AcknowledgeAlertEventRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var alertEvent = await _eventService.AcknowledgeAsync(id, request.IsAcknowledged, cancellationToken);
+        if (alertEvent is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(AlertEventDto.FromEntity(alertEvent));
+    }
 }

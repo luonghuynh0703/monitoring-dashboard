@@ -6,5 +6,5 @@ namespace MonitoringDashboard.Application.Abstractions;
 public interface ISourceCollector
 {
     bool CanHandle(DataSource source);
-    Task<CollectorResult> CollectAsync(DataSource source, CancellationToken cancellationToken);
+    Task<IReadOnlyList<CollectorResult>> CollectAsync(DataSource source, CancellationToken cancellationToken);
 }

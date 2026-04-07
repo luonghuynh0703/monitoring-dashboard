@@ -49,4 +49,10 @@ public class AlertRuleRepository : IAlertRuleRepository
         _dbContext.AlertRules.Update(rule);
         return _dbContext.SaveChangesAsync(cancellationToken);
     }
+
+    public Task DeleteAsync(AlertRule rule, CancellationToken cancellationToken)
+    {
+        _dbContext.AlertRules.Remove(rule);
+        return _dbContext.SaveChangesAsync(cancellationToken);
+    }
 }

@@ -16,4 +16,21 @@ public class AlertEventService : IAlertEventService
     {
         return _repository.GetLatestAsync(limit, cancellationToken);
     }
+
+    public async Task<AlertEvent?> AcknowledgeAsync(Guid id, bool isAcknowledged, CancellationToken cancellationToken)
+    {
+        var alertEvent = await _repository.GetByIdAsync(id, cancellationToken);
+        if (alertEvent is null)
+        {
+            return null;
+        }
+
+        if (alertEvent.IsAcknowledged != isAcknowledged)
+        {
+            alertEvent.IsAcknowledged = isAcknowledged;
+            await _repository.UpdateAsync(alertEvent, cancellationToken);
+        }
+
+        return alertEvent;
+    }
 }
