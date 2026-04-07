@@ -1,4 +1,4 @@
-﻿IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
+IF OBJECT_ID(N'[__EFMigrationsHistory]') IS NULL
 BEGIN
     CREATE TABLE [__EFMigrationsHistory] (
         [MigrationId] nvarchar(150) NOT NULL,
@@ -83,6 +83,8 @@ GO
 CREATE TABLE [DataPoint] (
     [Id] uniqueidentifier NOT NULL,
     [DataSourceId] uniqueidentifier NOT NULL,
+    [Method] nvarchar(20) NULL,
+    [Endpoint] nvarchar(2000) NULL,
     [IsSuccess] bit NOT NULL,
     [StatusCode] int NOT NULL,
     [ResponseTimeMs] bigint NOT NULL,

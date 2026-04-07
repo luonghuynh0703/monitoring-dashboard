@@ -62,6 +62,29 @@ public class DataSourceRepositoryTests
         Assert.Equal(source.Id, saved.Id);
     }
 
+    [Fact]
+    public async Task DeleteAsync_RemovesEntity()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        await using var dbContext = CreateDbContext(dbName);
+        var repository = new DataSourceRepository(dbContext);
+
+        var source = new DataSource
+        {
+            Id = Guid.NewGuid(),
+            Name = "Website",
+            Type = DataSourceType.Website,
+            ConfigJson = "{}",
+            IsActive = true
+        };
+        dbContext.DataSources.Add(source);
+        await dbContext.SaveChangesAsync();
+
+        await repository.DeleteAsync(source, CancellationToken.None);
+
+        Assert.Empty(dbContext.DataSources);
+    }
+
     private static MonitoringDbContext CreateDbContext(string databaseName)
     {
         var options = new DbContextOptionsBuilder<MonitoringDbContext>()

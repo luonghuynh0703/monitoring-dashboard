@@ -1,4 +1,4 @@
-﻿CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
     "MigrationId" character varying(150) NOT NULL,
     "ProductVersion" character varying(32) NOT NULL,
     CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY ("MigrationId")
@@ -69,6 +69,8 @@ CREATE TABLE "AlertRule" (
 CREATE TABLE "DataPoint" (
     "Id" uniqueidentifier NOT NULL,
     "DataSourceId" uniqueidentifier NOT NULL,
+    "Method" nvarchar(20),
+    "Endpoint" nvarchar(2000),
     "IsSuccess" bit NOT NULL,
     "StatusCode" int NOT NULL,
     "ResponseTimeMs" bigint NOT NULL,

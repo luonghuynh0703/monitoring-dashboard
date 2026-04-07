@@ -89,9 +89,13 @@ public class DataSourceMonitoringBackgroundServiceTests
     {
         public bool CanHandle(DataSource source) => true;
 
-        public Task<CollectorResult> CollectAsync(DataSource source, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<CollectorResult>> CollectAsync(DataSource source, CancellationToken cancellationToken)
         {
-            return Task.FromResult(CollectorResult.Success(200, 50));
+            IReadOnlyList<CollectorResult> results = new List<CollectorResult>
+            {
+                CollectorResult.Success(200, 50, "GET")
+            };
+            return Task.FromResult(results);
         }
     }
 
